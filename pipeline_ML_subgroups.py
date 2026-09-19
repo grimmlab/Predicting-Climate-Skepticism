@@ -48,7 +48,7 @@ def run(DEPENDENT_VARIABLES: list):
                     save_dir_seed = save_dir.joinpath(str(seed))
 
                     optimizer_run = optimizer_ML.Optimizer(
-                        data=data, save_dir=save_dir_seed, dependent_variable=dependent_variable, seed=seed)
+                        data=data, save_dir=save_dir_seed, dependent_variable=dependent_variable, seed=seed, experiment=experiment)
                     optimizer_run.run_optimization()
 
 if __name__ == "__main__":

@@ -3,8 +3,10 @@ import numpy as np
 import optuna
 import pathlib
 import shutil
-import csv
 import copy
+
+from gpflow.experimental.utils import experimental
+
 import utils
 from models import base_model_
 import warnings
@@ -18,10 +20,13 @@ optuna.logging.set_verbosity(optuna.logging.WARNING)
 
 class Optimizer:
 
-    def __init__(self, data: pd.DataFrame = None, save_dir: pathlib.Path = None, dependent_variable: str = None, seed: int = None) -> None:
+    def __init__(
+            self, data: pd.DataFrame = None, save_dir: pathlib.Path = None, dependent_variable: str = None,
+            seed: int = None, experiment: str = None) -> None:
         self.data = data
         self.save_dir = save_dir
         self.dependent_variable = dependent_variable
+        self.experiment = experiment
         self.folds = 5
         self.seed = seed
 
@@ -124,7 +129,7 @@ class Optimizer:
 
         predictions = final_model.predict(test)
 
-        if str(self.save_dir).split("/")[-2] in [
+        if self.experiment in [
             "DEMOGRAPHICS", "PERSONAL_CONVICTION", "MORAL_FOUNDATIONS", "ECONOMIC_PREFERENCES", "RESPONSIBILITY",
             "POLICY_ACTIONS", "CLIMATE_OPINION", "PERSONAL_ACTIONS",
             "DEMOGRAPHICS#PERSONAL_CONVICTION#MORAL_FOUNDATIONS#ECONOMIC_PREFERENCES#RESPONSIBILITY",
