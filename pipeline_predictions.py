@@ -11,7 +11,7 @@ class bcolors:
 
 def run(DEPENDENT_VARIABLES: list, EXPERIMENTS: list, seeds: int):
 
-    models_to_optimize = ["logistic_regression"] # , "xgboost"
+    models_to_optimize = ["logistic_regression", "xgboost"]
 
     best_mean_mcc_model = 0
 
