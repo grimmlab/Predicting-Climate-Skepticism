@@ -1,58 +1,73 @@
 import abc
-import optuna
-import joblib
-import pandas as pd
-import numpy as np
 import pathlib
+
+import joblib
+import numpy as np
+import optuna
+import pandas as pd
+
 
 class BaseModel(abc.ABC):
 
-    # Constructor super class #
-    def __init__(self, optuna_trial: optuna.trial.Trial, dependent_variable: str):
-
+    def __init__(
+        self,
+        optuna_trial: optuna.trial.Trial,
+        dependent_variable: str,
+        seed: int = 42,
+    ):
+        self.optuna_trial = optuna_trial
+        self.dependent_variable = dependent_variable
+        self.seed = seed
+        self.sampling = None
+        self.sampling_strategy = None
         self.all_hyperparams = self.common_hyperparams()
         self.all_hyperparams.update(self.define_hyperparams_to_tune())
-        self.optuna_trial = optuna_trial
         self.model = self.define_model()
-        self.dependent_variable = dependent_variable
+        # Clear live Optuna Trial so deepcopy/joblib don't copy or pickle it
+        self.optuna_trial = None
 
-    # Methods required by each child class #
     @abc.abstractmethod
     def define_hyperparams_to_tune(self) -> dict:
-        """
-        Defining the hyperparameters to tune
-        """
+        """Define the hyperparameters to tune."""
 
     @abc.abstractmethod
     def define_model(self):
-        """
-        Defining the model
-        """
+        """Define the model."""
+
+    def _drop_target(self, X_in):
+        if isinstance(X_in, pd.DataFrame) and self.dependent_variable in X_in.columns:
+            return X_in.drop(self.dependent_variable, axis=1)
+        return X_in
 
     def retrain(self, retrain: pd.DataFrame):
         x_train = retrain.drop(self.dependent_variable, axis=1)
         y_train = retrain[self.dependent_variable]
         self.model.fit(x_train, y_train)
 
-    def predict(self, X_in: pd.DataFrame) -> np.array:
-        X_in = X_in.drop(self.dependent_variable, axis=1) if self.dependent_variable in X_in.columns else X_in
-        prediction = self.model.predict(X_in)
-        return prediction
+    def predict(self, X_in) -> np.ndarray:
+        return self.model.predict(self._drop_target(X_in))
 
-    def train_val_loop(self, train: pd.DataFrame, val: pd.DataFrame) -> np.array:
+    def predict_proba(self, X_in) -> np.ndarray:
+        return self.model.predict_proba(self._drop_target(X_in))
+
+    def train_val_loop(self, train: pd.DataFrame, val: pd.DataFrame) -> np.ndarray:
         self.retrain(train)
         return self.predict(X_in=val)
 
-    def suggest_hyperparam_to_optuna(self, hyperparam_name: str = None):
-        if hyperparam_name in self.all_hyperparams:
-            spec = self.all_hyperparams[hyperparam_name]
-        else:
-            raise Exception(hyperparam_name + ' not found in all_hyperparams dictionary.')
+    def suggest_hyperparam_to_optuna(self, hyperparam_name: str):
+        if self.optuna_trial is None:
+            raise RuntimeError(
+                "suggest_hyperparam_to_optuna() can only be called during initialization "
+                "while self.optuna_trial is active."
+            )
+        if hyperparam_name not in self.all_hyperparams:
+            raise KeyError(f"{hyperparam_name!r} not found in all_hyperparams dictionary.")
+        spec = self.all_hyperparams[hyperparam_name]
 
         if hyperparam_name in self.optuna_trial.params:
             counter = 1
             while True:
-                current_name = hyperparam_name + '_' + str(counter)
+                current_name = f"{hyperparam_name}_{counter}"
                 if current_name not in self.optuna_trial.params:
                     optuna_param_name = current_name
                     break
@@ -60,52 +75,68 @@ class BaseModel(abc.ABC):
         else:
             optuna_param_name = hyperparam_name
 
-        # Read dict with specification for the hyperparamater and suggest it to the trial
-        if spec['datatype'] == 'categorical':
-            if 'list_of_values' not in spec:
-                raise Exception(
-                    '"list of values" for ' + hyperparam_name + ' not in hyperparams_dict. '
-                    'Check define_hyperparams_to_tune() of the model.'
+        if spec["datatype"] == "categorical":
+            if "list_of_values" not in spec:
+                raise KeyError(
+                    f"'list_of_values' for {hyperparam_name!r} not in all_hyperparams. "
+                    "Check define_hyperparams_to_tune() of the model."
                 )
-            suggested_value = \
-                self.optuna_trial.suggest_categorical(name=optuna_param_name, choices=spec['list_of_values'])
-        elif spec['datatype'] in ['float', 'int']:
-            if 'step' in spec:
-                step = spec['step']
-            else:
-                step = None if spec['datatype'] == 'float' else 1
-            log = spec['log'] if 'log' in spec else False
-            if 'lower_bound' not in spec or 'upper_bound' not in spec:
-                raise Exception(
-                    '"lower_bound" or "upper_bound" for ' + hyperparam_name + ' not in all_hyperparams. '
-                    'Check define_hyperparams_to_tune() of the model.'
-                )
-            if spec['datatype'] == 'int':
-                suggested_value = self.optuna_trial.suggest_int(
-                    name=optuna_param_name, low=spec['lower_bound'], high=spec['upper_bound'], step=step, log=log
-                )
-            else:
-                suggested_value = self.optuna_trial.suggest_float(
-                    name=optuna_param_name, low=spec['lower_bound'], high=spec['upper_bound'], step=step, log=log
-                )
-        else:
-            raise Exception(
-                spec['datatype'] + ' is not a valid parameter. Check define_hyperparams_to_tune() of the model.'
+            return self.optuna_trial.suggest_categorical(
+                name=optuna_param_name, choices=spec["list_of_values"]
             )
-        return suggested_value
+
+        if spec["datatype"] in ("float", "int"):
+            if "lower_bound" not in spec or "upper_bound" not in spec:
+                raise KeyError(
+                    f"'lower_bound' or 'upper_bound' for {hyperparam_name!r} not in all_hyperparams. "
+                    "Check define_hyperparams_to_tune() of the model."
+                )
+            log = spec.get("log", False)
+            step = spec.get("step")
+
+            if spec["datatype"] == "int":
+                step = 1 if step is None else step
+                if log and step != 1:
+                    raise ValueError(
+                        f"Integer hyperparameter {hyperparam_name!r} cannot use log=True with step={step}."
+                    )
+                return self.optuna_trial.suggest_int(
+                    name=optuna_param_name,
+                    low=spec["lower_bound"],
+                    high=spec["upper_bound"],
+                    step=step,
+                    log=log,
+                )
+
+            if log and step is not None:
+                raise ValueError(
+                    f"Float hyperparameter {hyperparam_name!r} cannot use log=True with step={step}."
+                )
+            return self.optuna_trial.suggest_float(
+                name=optuna_param_name,
+                low=spec["lower_bound"],
+                high=spec["upper_bound"],
+                step=step,
+                log=log,
+            )
+
+        raise ValueError(
+            f"{spec['datatype']!r} is not a valid datatype. "
+            "Check define_hyperparams_to_tune() of the model."
+        )
 
     def save_model(self, path: pathlib.Path, filename: str):
-        joblib.dump(self, path.joinpath(filename), compress=3)
+        joblib.dump(self, pathlib.Path(path).joinpath(filename), compress=3)
 
     @staticmethod
     def common_hyperparams():
         return {
-            'sampling': {
-                'datatype': 'categorical',
-                'list_of_values': [None, "over", "under"]
+            "sampling": {
+                "datatype": "categorical",
+                "list_of_values": [None, "over", "under"],
             },
-            'sampling_strategy': {
-                'datatype': 'categorical',
-                'list_of_values': ["all", "minmajority", "not majority", "not minority"]
-            }
+            "sampling_strategy": {
+                "datatype": "categorical",
+                "list_of_values": ["all", "minmajority"],
+            },
         }
