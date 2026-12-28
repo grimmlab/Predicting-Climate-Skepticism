@@ -11,21 +11,20 @@ import importlib
 import joblib
 import shap
 
-def encode_data(data, save_dir, featuresets, dependent_variable):
+def encode_data(data, featuresets, dependent_variable):
 
-    if dependent_variable == "climate_eb_problem":
-        data["climate_eb_problem"] = (
-            data["climate_eb_problem"].replace(["No serious problem at all", "A very serious problem"], [1, 10])).astype(float)
-    if dependent_variable == "climate_state_manmade":
-        encoder = OrdinalEncoder(categories=[
-            ['Completely disagree', 'Rather disagree', 'Rather agree', 'Completely agree']])
-        data["climate_state_manmade"] = encoder.fit_transform(data[["climate_state_manmade"]])
-    if dependent_variable == "climate_state_convinced":
-        encoder = OrdinalEncoder(categories=[
-            ['Completely disagree', 'Rather disagree', 'Rather agree', 'Completely agree']])
-        data["climate_state_convinced"] = encoder.fit_transform(data[["climate_state_convinced"]])
+    if dependent_variable == "Impact":
+        encoder = OrdinalEncoder(categories=[["Very low", "Rather low", "Rather high", "Very high"]])
+        data[dependent_variable] = encoder.fit_transform(data[[dependent_variable]])
+    else:
+        encoder = OrdinalEncoder(
+            categories=[['Completely disagree', 'Rather disagree', 'Rather agree', 'Completely agree']])
+        data[dependent_variable] = encoder.fit_transform(data[[dependent_variable]])
 
     if "DEMOGRAPHICS" in featuresets:
+
+        data[["Religion Practice"]] = data[["Religion Practice"]].fillna("Never")
+        data[["Year of Migration to NUTS2-Region"]] = data[["Year of Migration to NUTS2-Region"]].fillna(0000)
 
         ## Ordinal enconding
         encoder = OrdinalEncoder(categories=[
@@ -33,83 +32,80 @@ def encode_data(data, save_dir, featuresets, dependent_variable):
              '750 - 875 EUR', '875 - 1000 EUR', '1000 - 1125 EUR', '1125 - 1250 EUR', '1250 - 1375 EUR', '1375 - 1500 EUR',
              '1500 - 1750 EUR', '1750 - 2000 EUR', '2000 - 2250 EUR', '2250 - 2500 EUR', '2500 - 2750 EUR',
              '2750 - 3000 EUR', '3000 - 4000 EUR', '4000 - 5000 EUR', '5000 - 7500 EUR', '>=7500 EUR']])
-        data["income_section"] = encoder.fit_transform(data[["income_section"]])
+        data["Income"] = encoder.fit_transform(data[["Income"]])
         encoder = OrdinalEncoder(categories=[
-            ["Other", "No degree", "Hauptschule", "Realschule", "Abitur", "Lehre", "Hochschule",
-             "Doktor, Habilitation"]], handle_unknown="use_encoded_value", unknown_value=np.nan)
-        data["education"] = encoder.fit_transform(data[["education"]])
+            ["Other", "No degree", "Secondary School", "Middle School", "High School Diploma", "Apprenticeship",
+             "Hochschule", "Doctorate, Habilitation"]], handle_unknown="use_encoded_value", unknown_value=np.nan)
+        data["Education Level"] = encoder.fit_transform(data[["Education Level"]])
         encoder = OrdinalEncoder(categories=[[
             "Never", "Less frequently", "Several times a year", "One too three times a month", "Once a week",
             "More than once a week"]])
-        data["religion_practice"] = encoder.fit_transform(data[["religion_practice"]])
+        data["Religion Practice"] = encoder.fit_transform(data[["Religion Practice"]])
 
         ## Replacement of certain values
-        data["children"] = data["children"].replace(["None", "5 or more"], [0, 6]).astype(float)
-        data['migration_region'] = (data['migration_region'].replace(
+        data["Children"] = data["Children"].replace(["None", "5 or more"], [0, 6]).astype(float)
+        data['Year of Migration to NUTS2-Region'] = (data['Year of Migration to NUTS2-Region'].replace(
             ['Neud', 'Weiß', 'KEIN', 'weiß', 'Gieß', '40Ja', 'Y200', 'Deut', 'nein', 'Acht', 'Gar ', '197q', 'kein',
              'fünf', 'xxxx', '75 J', '10 j', "Germ", "oooo", '000/', "19i8", "Draw", '1ß65', "Oooo", '2oo6'],
             [0000, 0000, 0000, 0000, 0000, 0000, 0000, 0000, 0000, 0000, 0000, 1970, 0000, 0000, 0000, 0000, 0000, 0000,
              0000, 0000, 1998, 0000, 1965, 0000, 2006])).astype(float)
-        data["climate_flood_affect"] = data["climate_flood_affect"].replace([2,3], [1,1]).astype(float)
 
         ## one hot encoding
         data = (pd.get_dummies(data,
-                               columns=["job", "marital_status", "gender", "job_field_maingroup", "religion",
-                                        "migration_b_country", "migration_s_country", "state", "nuts2"], dtype="int"))
+                               columns=["Job", "Marital Status", "Gender", "Job Field", "Religion", "Country of Birth",
+                                        "Country of School Enrollment", "Federal State", "NUTS2-Region"], dtype="int"))
         data = (pd.get_dummies(data,
-                               columns=["migration_b_germany", "migration_s_germany"], dtype="int", drop_first=True))
+                               columns=["Born in Germany", "School Enrollment Germany"], dtype="int", drop_first=True))
 
-    if "PERSONAL_CONVICTION" in featuresets:
+    if "CONVICTIONS" in featuresets:
+
+        if "PERSONAL_CONVICTION" in featuresets:
+            data[["Corporate Innovativeness NUTS2"]] = data[["Corporate Innovativeness NUTS2"]].fillna("No information provided")
+
         ## Ordinal enconding
-        encoder = OrdinalEncoder(categories=[
-            ['No information provided', 'Completely disagree', 'Rather disagree', 'Moderately disagree',
-             'Neither agree nor disagree',
-             'Slightly agree', 'Rather agree', 'Completely agree']])
-        data["innovation"] = encoder.fit_transform(data[["innovation"]])
-        encoder = OrdinalEncoder(categories=[
-            ["Very unimportant", "Unimportant", "Neither unimportant nor important", "Important", "Very important"]])
-        data["politics_climate"] = encoder.fit_transform(data[["politics_climate"]])
-        encoder = OrdinalEncoder(categories=[
-            ["Strongly decrease", "Slightly decrease", "No change", "Slightly increase", "Strongly increase"]])
-        data["soc_inequ_climate"] = encoder.fit_transform(data[["soc_inequ_climate"]])
+        encoder = OrdinalEncoder(
+            categories=[['No information provided', 'Completely disagree', 'Rather disagree', 'Moderately disagree',
+                         'Neither agree nor disagree', 'Slightly agree', 'Rather agree', 'Completely agree', np.nan]],
+            encoded_missing_value=np.nan)
+        data["Corporate Innovativeness NUTS2"] = encoder.fit_transform(data[["Corporate Innovativeness NUTS2"]])
 
         ## Replacement of certain values
-        data["subject_well_being"] = (
-            data["subject_well_being"].replace(["Completely satisfied", "Not satisfied at all"], [1, 10])).astype(float)
-        data["politics_vote"] = data["politics_vote"].replace(["Bündnis 90/Die Grünen", "CDU/CSU"],
-                                                              ["Bündnis 90|Die Grünen", "CDU|CSU"])
+        data["Subjective Well-Being"] = (
+            data["Subjective Well-Being"].replace(["Completely satisfied", "Not satisfied at all"], [1, 10])).astype(float)
 
         ## one hot encoding
-        data = pd.get_dummies(data, columns=["politics_vote"], dtype="int")
+        data = pd.get_dummies(data, columns=["Voting Poll"], dtype="int")
 
-    if "RESPONSIBILITY" in featuresets:
-
-        ## one hot encoding
-        data = pd.get_dummies(
-            data,
-            columns=["climate_eb_resp_nat_gov", "climate_eb_resp_eu", "climate_eb_resp_reg_gov",
-                     "climate_eb_resp_industry", "climate_eb_resp_self", "climate_eb_resp_activists",
-                     "climate_eb_resp_other", "climate_eb_resp_nobody", "climate_eb_resp_dont_know"],
-            drop_first=True, dtype="int")
-
-    if "POLICY_ACTIONS" in featuresets:
+    if "CLIMATE_POLICY" in featuresets:
 
         ## Ordinal encoding
-        ordinal_cols_climate_eb = ["climate_eb_renewable", "climate_eb_efficient", "climate_eb_ets"]
+        encoder = OrdinalEncoder(categories=[
+            ["Strongly decrease", "Slightly decrease", "No change", "Slightly increase", "Strongly increase"]])
+        data["Climate Social Inequality"] = encoder.fit_transform(data[["Climate Social Inequality"]])
+        ordinal_cols_eb = \
+            ["Approval EU Economic Advantages", "Fossil Fuels Energy Security",
+             "Enhancing Innovations / Competitiveness", "Mitigation Positive Effects"]
+        for col in ordinal_cols_eb:
+            encoder = OrdinalEncoder(categories=[
+                ['Completely disagree', 'Rather disagree', 'Rather agree', 'Completely agree']])
+            data[col] = encoder.fit_transform(data[[col]])
+
+    if "CLIMATE_SUPPORT" in featuresets:
+
+        ## Ordinal encoding
+        ordinal_cols_climate_eb = ["Import. Ambitious Goals", "Import. Energy Efficiency",
+                                   "Import. Emission Trading System"]
         for col in ordinal_cols_climate_eb:
             encoder = OrdinalEncoder(categories=[
                 ["Not at all important", "Not very important", "Fairly important", "Very important"]])
             data[col] = encoder.fit_transform(data[[col]])
-        ordinal_cols_eb = \
-            ["climate_eb_state_expertise", "climate_eb_state_energy_security", "climate_eb_state_innovation",
-             "climate_eb_state_transition", "climate_eb_state_pos_outcome", "climate_eb_state_min_emissions"]
+        ordinal_cols_eb = ["Energy Transition Subsidies", "Minimizing Emissions"]
         for col in ordinal_cols_eb:
             encoder = OrdinalEncoder(categories=[
                 ['Completely disagree', 'Rather disagree', 'Rather agree', 'Completely agree']])
             data[col] = encoder.fit_transform(data[[col]])
         ordinal_cols_policies = \
-            ["climate_policies_fund_research", "climate_policies_stop_coal", "climate_policies_carbon_tax",
-             "climate_policies_tax_rabates"]
+            ["Funding Research", "Phase-Out Coal", "Carbon Tax Approval", "Tax Rabates Energy Efficiency"]
         for col in ordinal_cols_policies:
             encoder = OrdinalEncoder(categories=[
                 ['Completely disagree', 'Rather disagree', 'Rather agree', 'Completely agree']])
@@ -119,44 +115,30 @@ def encode_data(data, save_dir, featuresets, dependent_variable):
 
         ## Ordinal encoding
         encoder = OrdinalEncoder(categories=[['Not at all', 'Very little', 'Little', 'Much', 'Very much']])
-        data["climate_know"] = encoder.fit_transform(data[["climate_know"]])
-        encoder = OrdinalEncoder(categories=[["Very low", "Rather low", "Rather high", "Very high"]])
-        data["climate_risk"] = (encoder.fit_transform(data[["climate_risk"]]))
+        data["Knowledge EU Climate Politics"] = encoder.fit_transform(data[["Knowledge EU Climate Politics"]])
+        encoder = OrdinalEncoder(categories=[[
+            "Very unimportant", "Unimportant", "Neither unimportant nor important", "Important", "Very important"]])
+        data["Climate Impact Voting Decision"] = encoder.fit_transform(data[["Climate Impact Voting Decision"]])
         ordinal_cols_climate_state = [
-            "climate_state_worry", "climate_state_damage", "climate_state_adhere_goal", "climate_state_together",
-            "climate_state_single_person", "climate_state_forecasts", "climate_state_disagree",
-            "climate_state_media", "climate_state_children",
-            "climate_state_extreme_weather"]
+            "Importance EU Climate Goal", "Climate Joint Action", "Action Single Person",
+            "Climate Forecast Trustworthy", "Climate Scientist Disagree", "Media Coverage Exaggerated",
+            "Climate Children Schooling", "Climate Extreme Weather"]
         for col in ordinal_cols_climate_state:
             encoder = OrdinalEncoder(categories=[
                 ['Completely disagree', 'Rather disagree', 'Rather agree', 'Completely agree']])
             data[col] = encoder.fit_transform(data[[col]])
 
-    if "PERSONAL_ACTIONS" in featuresets:
+    if "CLIMATE_ACTIONS" in featuresets:
 
         ## Ordinal Encoding
         ordinal_cols_climate_actions = \
-            ["climate_actions_public_display", "climate_actions_donate", "climate_actions_volunteer",
-             "climate_actions_discuss", "climate_actions_protest", "climate_actions_contact_news",
-             "climate_actions_social_media"]
+            ["Public Display Measure", "Donation Climate", "Volunteer Climate Action", "Discuss Politican",
+             "Protest Action", "Contact News", "Social Media Sharing"]
         for col in ordinal_cols_climate_actions:
             encoder = OrdinalEncoder(categories=[
                 ['Definitely would not', 'Probably would not', 'Probably would', 'Definitely would',
                  'Already doing this']])
             data[col] = encoder.fit_transform(data[[col]])
-
-        ## Label encoding
-        label_cols_PERSONAL_ACTIONS = \
-            ["bioecon_prod_clothes", "bioecon_prod_cleaning", "bioecon_prod_cosmetics", "bioecon_prod_furniture",
-             "bioecon_prod_dishes", "bioecon_prod_bags", "bioecon_prod_dispos_dish", "bioecon_prod_packaging",
-             "bioecon_prod_wood","bioecon_prod_building", "bioecon_prod_trashbags", "bioecon_prod_none",
-             "bioecon_prod_other"]
-        for col in label_cols_PERSONAL_ACTIONS:
-            encoder = LabelEncoder()
-            data[col] = (encoder.fit_transform(data[[col]]))
-            save_dir.joinpath('encoder_classes').mkdir(parents=True, exist_ok=True)
-            with open(save_dir.joinpath('encoder_classes/encoder_classes' + col + '.txt'), 'w') as f:
-                f.write(str(encoder.classes_))
 
     return data
 
@@ -212,103 +194,95 @@ def get_mapping_name_to_class() -> dict:
     return modules_mapped
 
 
-def preprocess_data(
-        save_dir: pathlib.Path = None, dependent_variable: str = None, featuresets: list = None, subgroup: str = None) -> pd.DataFrame:
+def preprocess_data(dependent_variable: str = None, featuresets: list = None) -> pd.DataFrame:
 
     usecols = [dependent_variable]
 
     DEMOGRAPHICS = [
-        "gender", "age","income_section","state","nuts2","education","marital_status","children","job",
-        "job_field_maingroup","religion","religion_practice","migration_b_germany","migration_b_country",
-        "migration_s_germany","migration_s_country","migration_region","unemployment_rate","patent",
-        "climate_flood_affect"
+        "Gender", "Age", "Income", "Education Level", "Marital Status", "Children", "Job", "Job Field", "Religion",
+        "Religion Practice", # Individuelle Merkmale
+        "Born in Germany", "Country of Birth", "School Enrollment Germany", "Country of School Enrollment",
+        "Year of Migration to NUTS2-Region", # Migration
+        "Federal State", "NUTS2-Region", "Unemployment Rate in NUTS2-Region", "Innovation Level NUTS2-Region" # Regionale Kontextdaten
     ]
-    PERSONAL_CONVICTION = [
-        "subject_well_being","innovation", "politics_orientation","politics_vote","politics_climate","covid_coping",
-        "covid_finance","soc_inequ_climate","climate_trust_city","climate_trust_state_gov","climate_trust_nat_gov",
-        "climate_trust_companies","climate_trust_scientist","climate_trust_un","climate_trust_eu"
+    DISPOSITIONS = [
+        "Time Preferences (Patience)", "Risk Preferences", "Positive Reciprocity", "Negative Reciprocity", "Altruism",
+        "Trust", # Ökonomische Präferenzen / GPS
+        "Care Score", "Fairness Score", "In-Group Score", "Authority Score", "Purity Score" # Moral Foundations / MFQ
     ]
-    MORAL_FOUNDATIONS = [
-        "moral_rel_importance_values", "moral_universal_values", "moral_communal_values", "moral_care_score",
-        "moral_fairness_score", "moral_in_group_score", "moral_authority_score", "moral_purity_score"
-    ]
-    ECONOMIC_PREFERENCES = [
-        "patience", "risk", "posrecip", "negrecip", "altruism", "trust"
-    ]
-    RESPONSIBILITY = [
-        "climate_eb_resp_nat_gov","climate_eb_resp_eu","climate_eb_resp_reg_gov",
-        "climate_eb_resp_industry","climate_eb_resp_self","climate_eb_resp_activists","climate_eb_resp_other",
-        "climate_eb_resp_nobody","climate_eb_resp_dont_know"
-    ]
-    POLICY_ACTIONS = [
-        "climate_eb_renewable", "climate_eb_efficient","climate_eb_ets", "climate_eb_state_expertise",
-        "climate_eb_state_energy_security","climate_eb_state_innovation","climate_eb_state_transition",
-        "climate_eb_state_pos_outcome", "climate_eb_state_min_emissions","climate_policies_fund_research",
-        "climate_policies_stop_coal","climate_policies_carbon_tax","climate_policies_tax_rabates",
+    CONVICTIONS = [
+        "Subjective Well-Being", "Household COVID coping", "Salary Cuts COVID19", "Corporate Innovativeness NUTS2",
+        "Political Orientation", "Voting Poll", "Trust City Council", "Trust Federal Government",
+        "Trust National Government", "Trust UN", "Trust EU"
     ]
     CLIMATE_OPINION = [
-        "climate_know","climate_risk","climate_state_worry","climate_state_damage","climate_state_adhere_goal",
-        "climate_state_together","climate_state_EU","climate_state_Germany","climate_state_region",
-        "climate_state_single_person","climate_state_forecasts","climate_state_disagree","climate_state_media",
-        "climate_state_children","climate_state_extreme_weather"
+        "Knowledge EU Climate Politics", "Climate Joint Action", "EU Climate Protection", "Germany Climate Protection",
+        "NUTS2 Climate Protection", "Climate Forecast Trustworthy", "Media Coverage Exaggerated",
+        "Trust Climate Scientists", "Trust Climate Companies", # Bereinigte Climate Opinion und klimaspezifisches Vertrauen
+        "Climate Extreme Weather", "Climate Scientist Disagree", "Action Single Person", "Climate Children Schooling",
+        "Importance EU Climate Goal", "Climate Impact Voting Decision" # Hoher Konstrukt-Overlap / Salienz
     ]
-    PERSONAL_ACTIONS = [
-        "climate_actions_public_display", "climate_actions_donate","climate_actions_volunteer",
-        "climate_actions_discuss", "climate_actions_protest","climate_actions_contact_news","climate_actions_social_media",
-        "bioecon_prod_clothes","bioecon_prod_cleaning","bioecon_prod_cosmetics","bioecon_prod_furniture",
-        "bioecon_prod_dishes","bioecon_prod_bags","bioecon_prod_dispos_dish","bioecon_prod_packaging",
-        "bioecon_prod_wood","bioecon_prod_building","bioecon_prod_trashbags","bioecon_prod_none","bioecon_prod_other"
+    CLIMATE_POLICY = [
+        "Approval EU Economic Advantages", "Fossil Fuels Energy Security", "Enhancing Innovations / Competitiveness",
+        "Mitigation Positive Effects", "Climate Social Inequality",
+    ]
+    CLIMATE_SUPPORT = [
+        "Funding Research", "Tax Rabates Energy Efficiency", "Import. Ambitious Goals", "Import. Energy Efficiency", # Pull- und Konsensmaßnahmen
+        "Phase-Out Coal", "Energy Transition Subsidies", "Minimizing Emissions", # Regulierung und Langfristziele
+        "Carbon Tax Approval", "Import. Emission Trading System" # Preisinstrumente
+    ]
+    CLIMATE_ACTIONS = [
+        "Public Display Measure", "Donation Climate", "Volunteer Climate Action", "Discuss Politican", "Protest Action",
+        "Contact News","Social Media Sharing",
     ]
 
     experiments_dict = {
-        "DEMOGRAPHICS": DEMOGRAPHICS,"PERSONAL_CONVICTION": PERSONAL_CONVICTION,"MORAL_FOUNDATIONS": MORAL_FOUNDATIONS,
-        "ECONOMIC_PREFERENCES": ECONOMIC_PREFERENCES, "RESPONSIBILITY": RESPONSIBILITY,
-        "POLICY_ACTIONS": POLICY_ACTIONS,"PERSONAL_ACTIONS": PERSONAL_ACTIONS,"CLIMATE_OPINION": CLIMATE_OPINION
+        "DEMOGRAPHICS": DEMOGRAPHICS, "DISPOSITIONS": DISPOSITIONS, "CONVICTIONS": CONVICTIONS,
+        "CLIMATE_OPINION": CLIMATE_OPINION, "CLIMATE_POLICY": CLIMATE_POLICY, "CLIMATE_SUPPORT": CLIMATE_SUPPORT,
+        "CLIMATE_ACTIONS": CLIMATE_ACTIONS
     }
 
-    for featureset in featuresets:
+    featuresets_to_select = [s for s in featuresets if any(c.isupper() for c in s)]
+
+    for featureset in featuresets_to_select:
         usecols.extend(experiments_dict[featureset])
 
-    full_data = pd.read_csv("datasets/ClimateDeniers.csv", usecols=usecols, keep_default_na=False, na_values=[""])
-    if "DEMOGRAPHICS" in featuresets:
-        full_data[["religion_practice"]] = full_data[["religion_practice"]].fillna("Never")
-        full_data[["migration_region"]] = full_data[["migration_region"]].fillna(0000)
-    if "PERSONAL_CONVICTION" in featuresets:
-        full_data[["innovation"]] = full_data[["innovation"]].fillna("No information provided")
+    full_data = pd.read_csv("/Volumes/BITStorage/Workspace/Josef/Predicting-Climate-Skepticism/ClimateDeniers.csv", usecols=usecols, keep_default_na=False, na_values="")
 
-    if subgroup == "east_germany":
-        full_data = full_data[full_data['state'].isin([
+    if "east_germany" in featuresets:
+        full_data = full_data[full_data['Federal State'].isin([
             "Brandenburg", "Thuringia", "Saxony-Anhalt", "Saxony", "Mecklenburg-Western Pommerania", "Berlin"])]
-    if subgroup == "west_germany":
-        full_data = full_data[full_data['state'].isin([
+    if "west_germany" in featuresets:
+        full_data = full_data[full_data['Federal State'].isin([
             "Baden-Württemberg", "Bavaria", "Bremen", "Hamburg", "Hesse", "Lower Saxony", "North Rhine-Westphalia",
             "Rhineland-Palatinate", "Saarland", "Schleswig-Holstein"])]
-    if subgroup == "young_age":
-        full_data = full_data[full_data['age'] <= full_data['age'].median()]
-    if subgroup == "old_age":
-        full_data = full_data[full_data['age'] >= full_data['age'].median()]
-    if subgroup == "low_income":
-        full_data = full_data[full_data['income_section'].isin([
+    if "young_age" in featuresets:
+        full_data = full_data[full_data['Age'] <= full_data['Age'].median()]
+    if "old_age" in featuresets:
+        full_data = full_data[full_data['Age'] >= full_data['Age'].median()]
+    if "low_income" in featuresets:
+        full_data = full_data[full_data['Income'].isin([
             '<= 200 EUR', '200 - 300 EUR', '300 - 400 EUR', '400 - 500 EUR', '500 - 625 EUR', '625 - 750 EUR',
             '750 - 875 EUR', '875 - 1000 EUR', '1000 - 1125 EUR', '1125 - 1250 EUR', '1250 - 1375 EUR'
         ])]
-    if subgroup == "high_income":
-        full_data = full_data[full_data['income_section'].isin([
+    if "high_income" in featuresets:
+        full_data = full_data[full_data['Income'].isin([
             '1375 - 1500 EUR', '1500 - 1750 EUR', '1750 - 2000 EUR', '2000 - 2250 EUR', '2250 - 2500 EUR',
             '2500 - 2750 EUR', '2750 - 3000 EUR', '3000 - 4000 EUR', '4000 - 5000 EUR', '5000 - 7500 EUR', '>=7500 EUR'
         ])]
-    if subgroup == "male":
-        full_data = full_data[full_data['gender'] == "Male"]
-    if subgroup == "female":
-        full_data = full_data[full_data['gender'] == "Female"]
-    if subgroup == "non_academics":
-        full_data = full_data[full_data['education'].isin([
-            "No degree", "Hauptschule", "Realschule", "Abitur", "Lehre"])]
-    if subgroup == "academics":
-        full_data = full_data[full_data['education'].isin([
-            "Hochschule", "Doktor, Habilitation"])]
+    if "male" in featuresets:
+        full_data = full_data[full_data['Gender'] == "Male"]
+    if "female" in featuresets:
+        full_data = full_data[full_data['Gender'] == "Female"]
+    if "non_academics" in featuresets:
+        full_data = full_data[full_data['Education Level'].isin([
+            "No degree", "Secondary School", "Middle School", "High School Diploma", "Apprenticeship"])]
+    if "academics" in featuresets:
+        full_data = full_data[full_data['Education Level'].isin([
+            "College", "Doctorate, Habilitation"])]
 
-    full_data = encode_data(full_data, save_dir, featuresets, dependent_variable)
+    full_data = encode_data(full_data, featuresets, dependent_variable)
+    full_data.columns = full_data.columns.str.replace("_", " ")
 
     dataset_dir = pathlib.Path("datasets/preprocessed")
     dataset_dir.mkdir(parents=True, exist_ok=True)
@@ -329,18 +303,16 @@ def impute_data(train: pd.DataFrame = None, test: pd.DataFrame = None):
 
     return train_imp, test_imp
 
+def compute_shap(final_model, train_val, test, dependent_variable):
+  X_train_val = train_val.drop(dependent_variable, axis=1)
+  X_test = test.drop(dependent_variable, axis=1)
 
-def compute_shap(final_model, train_val, test, dependent_variable, save_dir):
-    explainer = shap.Explainer(final_model.predict, train_val.drop(dependent_variable, axis=1))
-    shap_values = explainer(test.drop(dependent_variable, axis=1))
+  masker = shap.maskers.Independent(X_train_val)
 
-    joblib.dump(explainer, save_dir.joinpath('explainer.sav'))
+  explainer = shap.Explainer(final_model.predict, masker)
+  shap_values = explainer(X_test)
 
-    joblib.dump(shap_values, save_dir.joinpath('shapvalues.sav'))
-
-    pd.DataFrame(shap_values.values, columns=shap_values.feature_names).to_csv(
-        save_dir.joinpath('shap_values.csv'), index=False)
-
+  return shap_values
 
 def standardize_data(train, test, dependent_variable):
     column_names = train.columns

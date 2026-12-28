@@ -4,7 +4,7 @@ import torch
 import abc
 import optuna
 
-class XGBoostClassifier(base_model_.BaseModel, abc.ABC):
+class XGBoost(base_model_.BaseModel, abc.ABC):
 
     def __init__(self, optuna_trial: optuna.trial.Trial, dependent_variable: str):
         super().__init__(optuna_trial=optuna_trial, dependent_variable=dependent_variable)
@@ -85,14 +85,6 @@ class XGBoostClassifier(base_model_.BaseModel, abc.ABC):
                 'lower_bound': 0.005,
                 'upper_bound': 1.0,
                 'step': 0.005
-            },
-            'sampling': {
-                'datatype': 'categorical',
-                'list_of_values': [None, "over", "under"]
-            },
-            'sampling_strategy': {
-                'datatype': 'categorical',
-                'list_of_values': ["all", "minmajority", "not majority", "not minority"]
             }
         }
 
