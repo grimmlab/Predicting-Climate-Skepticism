@@ -1,3 +1,5 @@
+import inspect
+
 from sklearn.linear_model import LogisticRegression as SkLogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -18,16 +20,24 @@ class LogisticRegression(base_model_.BaseModel):
         alpha = self.suggest_hyperparam_to_optuna('alpha')
         l1_ratio = self.suggest_hyperparam_to_optuna('l1_ratio')
 
+        sig = inspect.signature(SkLogisticRegression.__init__).parameters
+        reg_kwargs = {'l1_ratio': l1_ratio}
+        if 'alpha' in sig:
+            reg_kwargs['alpha'] = alpha
+        else:
+            reg_kwargs['C'] = 1.0 / alpha
+            if sig['l1_ratio'].default is None:
+                reg_kwargs['penalty'] = 'elasticnet'
+
         return Pipeline([
             ('scaler', StandardScaler()),
             ('clf', SkLogisticRegression(
-                alpha=alpha,
-                l1_ratio=l1_ratio,
                 solver='saga',
                 fit_intercept=True,
                 max_iter=10000,
                 tol=1e-4,
                 random_state=self.seed,
+                **reg_kwargs,
             )),
         ])
 

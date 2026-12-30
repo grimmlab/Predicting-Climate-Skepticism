@@ -195,19 +195,22 @@ def encode_data(data: pd.DataFrame, featuresets: list, dependent_variable: str) 
         data["Migration Year Known"] = mig_year.notna().astype(int)
         data["Year of Migration to NUTS2-Region"] = mig_year
 
-        data = _one_hot_encode(
-            data,
-            [
-                "Job", "Marital Status", "Gender", "Job Field", "Religion",
-                "Country of Birth", "Country of School Enrollment",
-                "Federal State", "NUTS2-Region",
-            ],
-            drop_first=False,
+        # Drop ultra-sparse country columns and nested NUTS2-Region
+        # (subgroup filtering already ran earlier in preprocess_data;
+        # Unemployment Rate & Innovation Level stay as continuous NUTS2 proxies).
+        data = data.drop(
+            columns=["Country of Birth", "Country of School Enrollment", "NUTS2-Region"]
         )
+
+        # Clean binary encoding (avoids dummy_na=True overriding drop_first=True);
+        # NaNs remain NaN and are mode-imputed inside each CV fold by impute_data().
+        for col in ["Born in Germany", "School Enrollment Germany"]:
+            data[col] = data[col].map({"Yes": 1, "No": 0})
+
         data = _one_hot_encode(
             data,
-            ["Born in Germany", "School Enrollment Germany"],
-            drop_first=True,
+            ["Job", "Marital Status", "Gender", "Job Field", "Religion", "Federal State"],
+            drop_first=False,
         )
 
     if "CONVICTIONS" in featuresets:
